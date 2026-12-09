@@ -6,6 +6,7 @@ Naming convention for a vehicle user in Access:
 Every change on a console is written to the audit log with the actor.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
@@ -61,9 +62,10 @@ class ConsoleState:
         return user
 
 
-def _snapshot(db: Session, console: Console, user: AccessUser, plate: dict[str, str], groups: list[str]) -> None:
+def _snapshot(db: Session, console: Console, user: AccessUser, plate: dict[str, str], groups: list[str], fresh: bool = False) -> None:
+    """Store what the console holds for a plate. `fresh`: the console's rows were just deleted."""
     key = plate_key(plate["credential"])
-    row = db.scalar(select(ConsolePlate).where(ConsolePlate.console_id == console.id, ConsolePlate.plate_key == key))
+    row = None if fresh else db.scalar(select(ConsolePlate).where(ConsolePlate.console_id == console.id, ConsolePlate.plate_key == key))
     if row is None:
         row = ConsolePlate(console_id=console.id, plate_key=key)
         db.add(row)
@@ -73,7 +75,34 @@ def _snapshot(db: Session, console: Console, user: AccessUser, plate: dict[str, 
     row.first_name = user.first_name
     row.last_name = user.last_name
     row.groups = groups
+    row.active = user.is_active and plate.get("status", "active") == "active"
     row.seen_at = datetime.now(timezone.utc)
+
+
+def _pin_certificate(console: Console, client: AccessClient) -> None:
+    """Trust on first use: remember the self-signed certificate of the console."""
+    if not console.verify_tls and not console.cert_sha256 and client.cert_sha256:
+        console.cert_sha256 = client.cert_sha256
+
+
+def _load_states(consoles: list[Console]) -> list[tuple[Console, AccessClient, ConsoleState | None, AccessError | None]]:
+    """Read all consoles at the same time; only the network work runs in threads, not the database."""
+
+    # Clients are made here: reading a Console attribute may hit the database session.
+    clients = [(console, open_client(console)) for console in consoles]
+
+    def load(item: tuple[Console, AccessClient]) -> tuple[Console, AccessClient, ConsoleState | None, AccessError | None]:
+        console, client = item
+        try:
+            return console, client, ConsoleState.load(client), None
+        except AccessError as exc:
+            client.close()
+            return console, client, None, exc
+
+    if len(clients) <= 1:
+        return [load(item) for item in clients]
+    with ThreadPoolExecutor(max_workers=min(8, len(clients))) as pool:
+        return list(pool.map(load, clients))
 
 
 def _consoles(db: Session, console_ids: list[int] | None) -> list[Console]:
@@ -91,13 +120,15 @@ def scan(ctx: JobContext, console_ids: list[int] | None = None) -> dict[str, Any
     consoles = _consoles(db, console_ids)
     ctx.add_total(len(consoles))
     result: dict[str, Any] = {}
-    for console in consoles:
+    for console, client, state, error in _load_states(consoles):
         try:
-            with open_client(console) as client:
-                state = ConsoleState.load(client)
+            if error is not None:
+                raise error
+            with client:
+                _pin_certificate(console, client)
                 db.execute(delete(ConsolePlate).where(ConsolePlate.console_id == console.id))
                 for key, (user, plate) in state.by_plate.items():
-                    _snapshot(db, console, user, plate, state.groups_of(user.id))
+                    _snapshot(db, console, user, plate, state.groups_of(user.id), fresh=True)
                 console.last_scan_at = datetime.now(timezone.utc)
                 db.commit()
             result[console.name] = len(state.by_plate)
@@ -166,17 +197,14 @@ def assign(ctx: JobContext, vehicle_ids: list[int], console_ids: list[int] | Non
     notation = get_section(db, "access")["plate_notation"]
     ctx.add_total(len(consoles) * len(vehicles))
     summary: dict[str, dict[str, int]] = {}
-    for console in consoles:
+    for console, client, state, exc in _load_states(consoles):
         counts = summary.setdefault(console.name, {"changed": 0, "unchanged": 0, "failed": 0})
-        client = open_client(console)
-        try:
-            state = ConsoleState.load(client)
-        except AccessError as exc:
-            client.close()
+        if exc is not None:
             for vehicle in vehicles:
                 counts["failed"] += 1
                 ctx.step(False, f"{console.name}: {vehicle.plate}: {exc}", console=console.name, plate=vehicle.plate, code=exc.code)
             continue
+        _pin_certificate(console, client)
         with client:
             for vehicle in vehicles:
                 try:
@@ -227,16 +255,13 @@ def remove(ctx: JobContext, plate_keys: list[str], console_ids: list[int] | None
     labels = {v.plate_key: v.plate for v in db.scalars(select(Vehicle).where(Vehicle.plate_key.in_(plate_keys)))}
     ctx.add_total(len(consoles) * len(plate_keys))
     failed_keys: set[str] = set()
-    for console in consoles:
-        client = open_client(console)
-        try:
-            state = ConsoleState.load(client)
-        except AccessError as exc:
-            client.close()
+    for console, client, state, exc in _load_states(consoles):
+        if exc is not None:
             for key in plate_keys:
                 failed_keys.add(key)
                 ctx.step(False, f"{console.name}: {labels.get(key, key)}: {exc}", console=console.name, code=exc.code)
             continue
+        _pin_certificate(console, client)
         with client:
             for key in plate_keys:
                 label = labels.get(key, key)

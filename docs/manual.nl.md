@@ -283,7 +283,9 @@ Komt de applicatie niet terug, dan wordt automatisch de vorige versie teruggezet
 | Geblokkeerd na mislukte inlogpogingen | Wacht 15 minuten, of herstart de service (`systemctl restart lpr-importer`) om de tellers te wissen. |
 | Beheerderswachtwoord kwijt | Zie [Opdrachtregel](#15-opdrachtregel): `reset-password`. |
 | Browser waarschuwt voor het certificaat | Normaal bij een zelfondertekend certificaat: vertrouw het één keer, of installeer een eigen certificaat met `--cert/--key`. |
-| Update mislukt | **Systeem & updates** toont het log; de vorige versie is teruggezet. Volledig log: `/var/lib/lpr-importer/update.log`. |
+| Update mislukt | **Systeem & updates** toont het log; de vorige versie is teruggezet. Volledig log: `/var/log/lpr-importer/update.log`. |
+| Consoletest: “ander certificaat” | Het zelfondertekende certificaat van de console wordt bij het eerste contact vertrouwd. Na een herinstallatie of vernieuwd certificaat open je de console onder **Consoles** en kies je **Huidig certificaat vertrouwen**. Is er niets aan de console veranderd, controleer dan eerst het netwerk. |
+| Voertuig staat op **Gedeactiveerd** bij een console | Het kenteken staat op de console, maar het kenteken of de Access-gebruiker is in UniFi Access gedeactiveerd, dus de slagboom blijft dicht. Activeer het in UniFi Access en lees de console daarna opnieuw in. |
 
 ## 15. Opdrachtregel
 

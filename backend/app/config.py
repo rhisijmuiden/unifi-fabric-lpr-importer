@@ -22,6 +22,8 @@ class Settings(BaseSettings):
 
     repo_dir: Path = REPO_ROOT
     state_dir: Path = Path("/var/lib/lpr-importer")
+    # Written by the root-run updater (root-owned); older installs used state_dir.
+    update_log_dir: Path = Path("/var/log/lpr-importer")
     frontend_dist: Path = REPO_ROOT / "frontend" / "dist"
     # Command that starts the privileged update unit; overridable for tests.
     update_command: str = "sudo -n /usr/bin/systemctl start --no-block lpr-importer-update.service"

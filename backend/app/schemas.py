@@ -19,8 +19,8 @@ class UserOut(BaseModel):
 
 
 class LoginIn(BaseModel):
-    username: str
-    password: str
+    username: str = Field(max_length=255)
+    password: str = Field(max_length=1024)  # bounds the Argon2 work an anonymous request can cause
 
 
 class UserCreate(BaseModel):

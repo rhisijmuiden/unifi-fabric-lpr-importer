@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Check, Minus } from "lucide-react";
+import { Ban, Check, Minus } from "lucide-react";
 import type { Presence } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 import { cn } from "@/lib/utils";
@@ -24,6 +24,14 @@ export function PresenceCell({ presence }: { presence?: Presence }) {
     );
   }
   const title = [presence.user, ...presence.groups].filter(Boolean).join("\n");
+  if (presence.active === false) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-warning/10 px-2 py-0.5 text-xs font-semibold text-warning" title={`${t("vehicles.inactiveHint")}\n${title}`}>
+        <Ban className="h-3.5 w-3.5" />
+        {t("vehicles.inactive")}
+      </span>
+    );
+  }
   return (
     <span className="inline-flex items-center gap-1 rounded-full bg-online/10 px-2 py-0.5 text-xs font-semibold text-online" title={title}>
       <Check className="h-3.5 w-3.5" />

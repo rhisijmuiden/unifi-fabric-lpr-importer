@@ -140,7 +140,8 @@ def request_update(channel: str, requested_by: str) -> None:
 
 
 def read_status() -> dict[str, Any]:
-    state = get_settings().state_dir
+    settings = get_settings()
+    state = settings.update_log_dir if (settings.update_log_dir / "update-status.json").exists() else settings.state_dir
     try:
         status = json.loads((state / "update-status.json").read_text())
     except (OSError, ValueError):
