@@ -10,6 +10,7 @@ from ..config import get_settings
 
 SCOPES = ["User.Read"]
 _FLOW_TTL = 600
+_MAX_FLOWS = 1000
 _flows: dict[str, tuple[float, dict[str, Any]]] = {}
 
 
@@ -40,6 +41,8 @@ def _prune() -> None:
 def start(cfg: dict[str, Any]) -> tuple[str, str]:
     """Return (flow_key, authorization_url). The key goes in a short-lived cookie."""
     _prune()
+    if len(_flows) >= _MAX_FLOWS:
+        raise SsoError("Too many sign-ins in progress, please try again in a few minutes")
     flow = _app(cfg).initiate_auth_code_flow(SCOPES, redirect_uri=redirect_uri())
     key = secrets.token_urlsafe(24)
     _flows[key] = (time.time(), flow)

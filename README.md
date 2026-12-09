@@ -44,7 +44,8 @@ Running it again is safe. Options for scripted installs: `--branch main|test`, `
 | --- | --- |
 | `/etc/lpr-importer/lpr-importer.env` | Configuration (database, secret key, public URL, HTTPS certificate) |
 | `/etc/lpr-importer/tls/` | HTTPS certificate and key (when HTTPS is on) |
-| `/var/lib/lpr-importer/` | Update status, update log, database snapshots made before each update, backup state |
+| `/var/log/lpr-importer/` | Update status and update log (written by the root-run updater) |
+| `/var/lib/lpr-importer/` | Database snapshots made before each update, backup state |
 | `journalctl -u lpr-importer -f` | Application log |
 
 Forgot the admin password? `cd /opt/lpr-importer/backend && sudo -u lprimporter env $(cat /etc/lpr-importer/lpr-importer.env | xargs) ../.venv/bin/python -m app.cli reset-password admin`

@@ -112,7 +112,7 @@ def get_vehicle(plate: str, db: Session = Depends(get_db), _: ApiKey = Depends(a
     if vehicle is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
     names = {c.id: c.name for c in db.scalars(select(Console))}
-    return _vehicle_out(vehicle, sorted(names[cid] for cid in presence_map(db).get(k, {}) if cid in names))
+    return _vehicle_out(vehicle, sorted(names[cid] for cid in presence_map(db, k).get(k, {}) if cid in names))
 
 
 @router.post(

@@ -4,5 +4,8 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/opt/lpr-importer/scripts/update.sh
+# Runs as root from a root-owned copy; never from the app-writable /opt/lpr-importer.
+# The fallback only applies once, on servers updated from a version without that copy:
+# that run installs /usr/local/libexec/lpr-importer/update.sh.
+ExecStart=/bin/sh -c 'if [ -x /usr/local/libexec/lpr-importer/update.sh ]; then exec /usr/local/libexec/lpr-importer/update.sh; else exec /opt/lpr-importer/scripts/update.sh; fi'
 TimeoutStartSec=1800

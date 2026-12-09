@@ -37,6 +37,7 @@ def to_dict(db: Session, console: Console) -> dict:
         "is_active": console.is_active,
         "sort_order": console.sort_order,
         "api_token_set": bool(console.api_token),
+        "cert_sha256": console.cert_sha256,
         "last_test_at": console.last_test_at,
         "last_test_ok": console.last_test_ok,
         "last_test_message": console.last_test_message,
@@ -46,9 +47,15 @@ def to_dict(db: Session, console: Console) -> dict:
 
 
 def _probe(console: Console, token: str) -> dict:
+    """Connection test. A stored console without a pinned certificate gets it pinned here."""
     try:
         with client_for(console, token) as client:
-            return {"ok": True, **client.probe()}
+            result = {"ok": True, **client.probe()}
+            if client.cert_sha256:
+                result["cert_sha256"] = client.cert_sha256
+                if console.id and not console.verify_tls and not console.cert_sha256:
+                    console.cert_sha256 = client.cert_sha256
+            return result
     except AccessError as exc:
         return {"ok": False, "code": exc.code, "message": str(exc)}
 
@@ -92,6 +99,12 @@ def update_console(console_id: int, body: ConsoleIn, request: Request, db: Sessi
     other = db.scalar(select(Console).where(Console.name == body.name.strip(), Console.id != console_id))
     if other:
         raise HTTPException(status.HTTP_409_CONFLICT, "name_taken")
+    moved = (clean_host(body.host), body.port) != (console.host, console.port)
+    if moved and not (body.api_token or "").strip():
+        # The stored token is only ever sent to the address it was entered for.
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "token_required")
+    if moved or body.verify_tls != console.verify_tls:
+        console.cert_sha256 = ""  # pinned again on the next contact
     _apply(console, body)
     db.commit()
     details = {"host": console.host, "location": console.location, "active": console.is_active, "token_changed": body.api_token is not None}
@@ -114,12 +127,16 @@ def delete_console(console_id: int, request: Request, db: Session = Depends(get_
 def test_connection(body: ConsoleTestIn, db: Session = Depends(get_db), _: User = Depends(require_admin)) -> dict:
     """Test address and token before saving. Without a token the stored token of console_id is used."""
     token = (body.api_token or "").strip()
-    if not token and body.console_id:
-        stored = db.get(Console, body.console_id)
-        token = decrypt(stored.api_token) or "" if stored and stored.api_token else ""
+    stored = db.get(Console, body.console_id) if body.console_id else None
+    if not token and stored is not None:
+        # Only reuse the stored token for the address it belongs to, so it can't be sent elsewhere.
+        if stored.api_token and (clean_host(body.host), body.port) == (stored.host, stored.port):
+            token = decrypt(stored.api_token) or ""
     if not token:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "token_required")
     probe = Console(host=clean_host(body.host), port=body.port, verify_tls=body.verify_tls)
+    if stored is not None and (probe.host, probe.port) == (stored.host, stored.port):
+        probe.cert_sha256 = stored.cert_sha256
     return _probe(probe, token)
 
 
@@ -135,6 +152,23 @@ def test_console(console_id: int, request: Request, db: Session = Depends(get_db
     db.commit()
     audit.record(db, "console.tested", user=user, target=console.name, success=result["ok"], message=console.last_test_message, request=request)
     return result
+
+
+@router.post("/{console_id}/trust-certificate")
+def trust_certificate(console_id: int, request: Request, db: Session = Depends(get_db), admin: User = Depends(require_admin)) -> dict:
+    """Forget the pinned certificate (after a console reinstall or certificate renewal) and pin the current one."""
+    console = db.get(Console, console_id)
+    if console is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
+    old = console.cert_sha256
+    console.cert_sha256 = ""
+    result = _probe(console, decrypt(console.api_token) or "")
+    console.last_test_at = datetime.now(timezone.utc)
+    console.last_test_ok = result["ok"]
+    console.last_test_message = "" if result["ok"] else result["message"]
+    db.commit()
+    audit.record(db, "console.certificate_trusted", user=admin, target=console.name, success=result["ok"], details={"old": old[:16], "new": console.cert_sha256[:16]}, request=request)
+    return {**result, "console": to_dict(db, console)}
 
 
 @router.post("/scan", status_code=202)

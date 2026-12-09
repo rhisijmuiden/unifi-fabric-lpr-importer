@@ -14,14 +14,18 @@ from ..services.vehicles import upsert
 router = APIRouter(prefix="/api/vehicles", tags=["vehicles"])
 
 
-def presence_map(db: Session) -> dict[str, dict[int, dict]]:
-    """plate_key -> console id -> what the console holds for it."""
+def presence_map(db: Session, plate_key: str | None = None) -> dict[str, dict[int, dict]]:
+    """plate_key -> console id -> what the console holds for it (optionally for one plate only)."""
+    stmt = select(ConsolePlate.plate_key, ConsolePlate.console_id, ConsolePlate.first_name, ConsolePlate.last_name, ConsolePlate.groups, ConsolePlate.active, ConsolePlate.seen_at)
+    if plate_key is not None:
+        stmt = stmt.where(ConsolePlate.plate_key == plate_key)
     result: dict[str, dict[int, dict]] = {}
-    for row in db.scalars(select(ConsolePlate)):
-        result.setdefault(row.plate_key, {})[row.console_id] = {
-            "user": f"{row.first_name} {row.last_name}".strip(),
-            "groups": row.groups,
-            "seen_at": row.seen_at.isoformat() if row.seen_at else None,
+    for key, console_id, first_name, last_name, groups, active, seen_at in db.execute(stmt):
+        result.setdefault(key, {})[console_id] = {
+            "user": f"{first_name} {last_name}".strip(),
+            "groups": groups,
+            "active": active is not False,
+            "seen_at": seen_at.isoformat() if seen_at else None,
         }
     return result
 
@@ -107,7 +111,7 @@ def update_vehicle(vehicle_id: int, body: VehicleUpdate, request: Request, db: S
         raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
     _edit(db, vehicle, body.model_dump(exclude_unset=True), user, request)
     db.commit()
-    return vehicle_dict(vehicle, presence_map(db).get(vehicle.plate_key, {}))
+    return vehicle_dict(vehicle, presence_map(db, vehicle.plate_key).get(vehicle.plate_key, {}))
 
 
 @router.post("/bulk-edit")

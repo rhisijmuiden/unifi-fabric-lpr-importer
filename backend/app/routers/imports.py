@@ -15,9 +15,10 @@ router = APIRouter(prefix="/api/import", tags=["import"])
 
 
 @router.post("/parse")
-async def parse(file: UploadFile = File(...), db: Session = Depends(get_db), _: User = Depends(require_operator)) -> dict:
+def parse(file: UploadFile = File(...), db: Session = Depends(get_db), _: User = Depends(require_operator)) -> dict:
     """Read a CSV file and suggest which column holds what. Nothing is stored yet."""
-    content = await file.read(MAX_BYTES + 1)
+    # Plain def: FastAPI runs it in the threadpool, so CSV parsing and DB reads don't block the event loop.
+    content = file.file.read(MAX_BYTES + 1)
     try:
         headers, rows = read_csv(content)
     except CsvError as exc:

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { CheckCircle2, Pencil, Plus, RefreshCw, Server, Trash2, Wifi, XCircle } from "lucide-react";
+import { CheckCircle2, Fingerprint, Pencil, Plus, RefreshCw, Server, Trash2, Wifi, XCircle } from "lucide-react";
 import { api, type BackupSchedule, type Console, type ConsoleTestResult, type Job } from "@/lib/api";
 import { useMe } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
@@ -83,6 +83,11 @@ function ConsoleDialog({ console: existing, onClose }: { console: Console | "new
       onClose();
     },
   });
+  const trust = useMutation({
+    mutationFn: () => api<ConsoleTestResult & { console: Console }>(`/consoles/${c!.id}/trust-certificate`, { method: "POST" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["consoles"] }),
+  });
+  const pinned = trust.data?.console.cert_sha256 ?? c?.cert_sha256 ?? "";
   const submit = (e: FormEvent) => {
     e.preventDefault();
     save.mutate();
@@ -109,10 +114,24 @@ function ConsoleDialog({ console: existing, onClose }: { console: Console | "new
               <Input type="number" value={form.port} onChange={(e) => set("port", Number(e.target.value))} min={1} max={65535} />
             </Field>
           </div>
-          <Field label={t("consoles.token")} hint={c?.api_token_set ? t("common.unchanged") : t("consoles.tokenHint")}>
+          <Field label={t("consoles.token")} hint={c?.api_token_set ? t("consoles.tokenUnchanged") : t("consoles.tokenHint")}>
             <Input type="password" autoComplete="off" value={form.api_token} onChange={(e) => set("api_token", e.target.value)} required={isNew} />
           </Field>
           <Switch checked={form.verify_tls} onChange={(v) => set("verify_tls", v)} label={t("consoles.verifyTls")} description={t("consoles.verifyTlsHint")} />
+          {c && !form.verify_tls && (
+            <div className="flex items-start gap-3 rounded-lg bg-surface p-3">
+              <Fingerprint className="mt-0.5 h-4 w-4 shrink-0 text-muted" />
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-semibold">{t("consoles.certificate")}</div>
+                <div className="mt-0.5 text-xs text-muted">{pinned ? t("consoles.certificatePinned") : t("consoles.certificateNotPinned")}</div>
+                {pinned && <div className="mt-1 break-all font-mono text-[11px] text-muted">{pinned.match(/.{1,2}/g)?.join(":").toUpperCase()}</div>}
+                {trust.data && <div className="mt-2"><TestResult result={trust.data} /></div>}
+              </div>
+              <Button type="button" variant="outline" size="sm" loading={trust.isPending} onClick={() => trust.mutate()}>
+                {t("consoles.trustCertificate")}
+              </Button>
+            </div>
+          )}
           <Switch checked={form.is_active} onChange={(v) => set("is_active", v)} label={t("common.active")} description={t("consoles.activeHint")} />
           {test.data && <TestResult result={test.data} />}
           {test.isError && <Alert tone="danger">{errorMessage(t, test.error, "consoles")}</Alert>}
