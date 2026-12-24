@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from ..db import get_db
 from ..deps import current_user
@@ -86,7 +86,7 @@ def dashboard(db: Session = Depends(get_db), _: User = Depends(current_user)) ->
             "last_failure": last_failure.message if last_failure else "",
         })
 
-    recent = db.scalars(select(Job).where(Job.kind.in_(SYNC_KINDS)).order_by(Job.created_at.desc()).limit(8))
+    recent = db.scalars(select(Job).options(defer(Job.log)).where(Job.kind.in_(SYNC_KINDS)).order_by(Job.created_at.desc()).limit(8))
     syncs = []
     for job in recent:
         data = jobs.to_dict(job, with_log=False)

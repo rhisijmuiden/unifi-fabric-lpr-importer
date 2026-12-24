@@ -300,6 +300,11 @@ step "lpr-importer.service on port $PORT"
 install -m 0644 "$APP_DIR/deploy/lpr-importer.service" /etc/systemd/system/lpr-importer.service
 install -m 0644 "$APP_DIR/deploy/lpr-importer-update.service" /etc/systemd/system/lpr-importer-update.service
 install -m 0440 "$APP_DIR/deploy/sudoers" /etc/sudoers.d/lpr-importer
+# The updater runs as root, so it gets a root-owned copy and a pinned repository URL.
+install -d -o root -g root -m 0755 /usr/local/libexec/lpr-importer /var/log/lpr-importer
+install -o root -g root -m 0755 "$APP_DIR/scripts/update.sh" /usr/local/libexec/lpr-importer/update.sh
+printf 'REPO_URL=%q\n' "$REPO_URL" >/etc/lpr-importer/update.conf
+chmod 0644 /etc/lpr-importer/update.conf
 run visudo -cf /etc/sudoers.d/lpr-importer
 run systemctl daemon-reload
 run systemctl enable lpr-importer.service

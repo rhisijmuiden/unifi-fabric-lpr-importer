@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -60,6 +60,8 @@ class AuditLog(Base):
     """Every change made by a person, an API key or the system."""
 
     __tablename__ = "audit_log"
+    # Dashboard: last "console.scanned" per console.
+    __table_args__ = (Index("ix_audit_log_action_target_created", "action", "target", "created_at"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
@@ -85,6 +87,8 @@ class Console(Base):
     port: Mapped[int] = mapped_column(Integer, default=12445)
     api_token: Mapped[str] = mapped_column(Text, default="")  # encrypted
     verify_tls: Mapped[bool] = mapped_column(Boolean, default=False)
+    # SHA-256 of the console's (self-signed) certificate, pinned on first contact.
+    cert_sha256: Mapped[str] = mapped_column(String(64), default="")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -130,6 +134,8 @@ class ConsolePlate(Base):
     first_name: Mapped[str] = mapped_column(String(255), default="")
     last_name: Mapped[str] = mapped_column(String(255), default="")
     groups: Mapped[list] = mapped_column(JSON, default=list)
+    # False when Access holds the plate but it does not open: plate credential or user deactivated.
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
     seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     console: Mapped[Console] = relationship(back_populates="plates")

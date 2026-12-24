@@ -98,6 +98,7 @@ export interface Console {
   is_active: boolean;
   sort_order: number;
   api_token_set: boolean;
+  cert_sha256: string;
   last_test_at: string | null;
   last_test_ok: boolean | null;
   last_test_message: string;
@@ -116,6 +117,8 @@ export interface ConsoleTestResult {
 export interface Presence {
   user: string;
   groups: string[];
+  /** false: Access holds the plate but the plate or its user is deactivated, so the gate stays closed. */
+  active: boolean;
   seen_at: string | null;
 }
 

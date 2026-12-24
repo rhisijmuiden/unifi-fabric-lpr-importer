@@ -280,7 +280,9 @@ kept in `/var/lib/lpr-importer/pre-update/`.
 | Locked out after failed sign-ins | Wait 15 minutes, or restart the service (`systemctl restart lpr-importer`) to clear the counters. |
 | Admin password lost | See [Command line](#15-command-line): `reset-password`. |
 | Browser warns about the certificate | Expected with a self-signed certificate: trust it once, or install your own with `--cert/--key`. |
-| Update failed | **System & updates** shows the log; the previous version is restored. Full log: `/var/lib/lpr-importer/update.log`. |
+| Update failed | **System & updates** shows the log; the previous version is restored. Full log: `/var/log/lpr-importer/update.log`. |
+| Console test: “different certificate” | The console's self-signed certificate is trusted on first contact. After a console reinstall or certificate renewal, open the console under **Consoles** and choose **Trust current certificate**. If nothing changed on the console, check the network first. |
+| Vehicle shows **Deactivated** on a console | The plate is on the console but the plate or its Access user is deactivated in UniFi Access, so the gate stays closed. Reactivate it in UniFi Access, then read the console again. |
 
 ## 15. Command line
 
