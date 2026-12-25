@@ -30,7 +30,25 @@ NAME=debian-13-lpr-importer_amd64
 [[ "$BRANCH" == test ]] && NAME=debian-13-lpr-importer-test_amd64
 mkdir -p "$OUTPUT"
 WORK=$(mktemp -d)
-trap 'umount -R "$WORK/rootfs/proc" "$WORK/rootfs/sys" "$WORK/rootfs/dev" 2>/dev/null || true; rm -rf "$WORK"' EXIT
+# Never rm -rf the work directory while something is still mounted in it: with /dev bound into
+# the chroot that would delete the host's device nodes.
+unmount_chroot() {
+  local m
+  for m in dev sys proc; do
+    if mountpoint -q "$WORK/rootfs/$m" 2>/dev/null; then
+      umount -R "$WORK/rootfs/$m" 2>/dev/null || umount -R -l "$WORK/rootfs/$m"
+    fi
+  done
+}
+cleanup() {
+  unmount_chroot || true
+  if findmnt -rn -o TARGET | grep -q "^$WORK/"; then
+    echo "!! Still mounted under $WORK; not removing it." >&2
+  else
+    rm -rf "$WORK"
+  fi
+}
+trap cleanup EXIT
 
 echo "==> Source: the current checkout, published as branch $BRANCH"
 git clone --quiet --no-hardlinks "$HERE" "$WORK/app"
@@ -57,8 +75,11 @@ if [[ -n "$CA" ]]; then
 fi
 cp /etc/resolv.conf "$WORK/rootfs/etc/resolv.conf"
 mount -t proc proc "$WORK/rootfs/proc"
-mount --rbind /sys "$WORK/rootfs/sys"
+# A plain sysfs (not a recursive bind of the host's /sys, whose cgroup mount stays busy) and /dev
+# as a slave bind, so unmounting never propagates back to the host.
+mount -t sysfs sysfs "$WORK/rootfs/sys"
 mount --rbind /dev "$WORK/rootfs/dev"
+mount --make-rslave "$WORK/rootfs/dev"
 # No services start inside the build.
 printf '#!/bin/sh\nexit 101\n' >"$WORK/rootfs/usr/sbin/policy-rc.d"
 chmod +x "$WORK/rootfs/usr/sbin/policy-rc.d"
@@ -66,7 +87,11 @@ chroot "$WORK/rootfs" env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root \
   ${HTTPS_PROXY:+HTTPS_PROXY=$HTTPS_PROXY https_proxy=$HTTPS_PROXY} ${HTTP_PROXY:+HTTP_PROXY=$HTTP_PROXY http_proxy=$HTTP_PROXY} \
   ${CA:+NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/build-ca.crt PIP_CERT=/etc/ssl/certs/ca-certificates.crt} \
   bash /opt/lpr-importer/install.sh --prepare --branch "$BRANCH"
-umount -R "$WORK/rootfs/proc" "$WORK/rootfs/sys" "$WORK/rootfs/dev"
+unmount_chroot
+if findmnt -rn -o TARGET | grep -q "^$WORK/rootfs/"; then
+  echo "!! Could not unmount everything under $WORK/rootfs" >&2
+  exit 1
+fi
 
 echo "==> Cleaning up the image"
 R=$WORK/rootfs

@@ -22,6 +22,9 @@
   GHSA-2rq8-3rm6-2w8f and GHSA-qhgm-jj2j-75wj).
 
 ### Fixed
+- LXC template build: the chroot gets its own sysfs instead of a recursive bind of the host's `/sys` (whose cgroup mount
+  stayed busy and failed the build), and the build never removes its work directory while anything is still mounted
+  in it.
 - First sign-in of a new Entra SSO user was refused as “account disabled”.
 
 ### Changed
