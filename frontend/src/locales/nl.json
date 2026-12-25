@@ -232,7 +232,10 @@
   "info": {
     "title": "Over deze applicatie",
     "button": "Info",
-    "openSystem": "Open Systeem & updates"
+    "openSystem": "Open Systeem & updates",
+    "license": "Vrije software, gelicenseerd onder de",
+    "source": "Broncode:",
+    "sourceLink": "Broncode"
   },
   "audit": {
     "title": "Auditlog",
@@ -301,8 +304,11 @@
       "forbidden": "Het token heeft te weinig rechten. Geef minimaal lees- en schrijfrechten voor gebruikers.",
       "connection_failed": "De console is niet bereikbaar. Controleer het adres en of poort 12445 openstaat vanaf deze server.",
       "timeout": "De console reageerde niet op tijd. Controleer het adres en de firewall.",
-      "not_found": "Op dit adres is geen Access API gevonden. Controleer of UniFi Access 4.2 of nieuwer op deze console draait.",
-      "http_error": "De verbinding is mislukt. Staat “Certificaat controleren” aan, probeer het dan uit."
+      "not_found": "Op dit adres is geen Access API gevonden. Controleer of UniFi Access 3.3.10 of nieuwer op deze console draait (nodig voor kentekens).",
+      "http_error": "De verbinding is mislukt. Staat “Certificaat controleren” aan, probeer het dan uit.",
+      "rate_limited": "De console meldt “te veel verzoeken”. Wacht een minuut en probeer het opnieuw.",
+      "identity_enterprise": "Deze console gebruikt Identity Enterprise. Daar biedt UniFi de Access API niet aan.",
+      "certificate_changed": "De console toont een ander certificaat dan eerder vertrouwd. Heb je de console opnieuw geïnstalleerd of het certificaat vernieuwd, open dan de console en kies “Huidig certificaat vertrouwen”. Anders kan iemand de verbinding onderscheppen."
     },
     "connected": "Verbonden",
     "unreachable": "Niet bereikbaar",
@@ -359,7 +365,12 @@
     "errors": {
       "name_taken": "Er bestaat al een console met deze naam.",
       "token_required": "Vul het Access API-token in."
-    }
+    },
+    "tokenUnchanged": "Laat leeg om het huidige token te houden. Een nieuw adres vraagt het token opnieuw.",
+    "certificate": "Certificaat van de console",
+    "certificatePinned": "Vertrouwd bij het eerste contact. Verbindingen met een ander certificaat worden geweigerd.",
+    "certificateNotPinned": "Nog niet vertrouwd: het wordt onthouden bij de volgende verbinding.",
+    "trustCertificate": "Huidig certificaat vertrouwen"
   },
   "vehicles": {
     "title": "Voertuigen",
@@ -416,7 +427,9 @@
       "invalid_plate": "Dit is geen geldig kenteken.",
       "plate_exists": "Dit kenteken staat al in de lijst."
     },
-    "intro": "Alle bekende kentekens, met per console of ze in UniFi Access aanwezig zijn."
+    "intro": "Alle bekende kentekens, met per console of ze in UniFi Access aanwezig zijn.",
+    "inactive": "Gedeactiveerd",
+    "inactiveHint": "Het kenteken staat op de console, maar het kenteken of de Access-gebruiker is gedeactiveerd, dus de slagboom gaat niet open."
   },
   "import": {
     "title": "Importeren",
@@ -866,5 +879,91 @@
     "mySessions": "Mijn sessies",
     "mySessionsHint": "Browsers waarin je bent ingelogd. Log een browser die je niet herkent uit en wijzig je wachtwoord.",
     "endOthers": "{{count}} andere sessies uitloggen"
+  },
+  "web": {
+    "title": "Webadres & HTTPS",
+    "description": "Het adres dat gebruikers openen en of de interface HTTPS gebruikt. De applicatie herstart om een wijziging toe te passen.",
+    "current": "Huidig adres:",
+    "host": "Hostnaam of IP-adres",
+    "hostHint": "De naam of het adres dat gebruikers in de browser typen, bijv. lpr.bedrijf.nl of 10.10.4.65. Poort 8080 blijft altijd gelijk.",
+    "mode": "Verbinding",
+    "modes": {
+      "http": "HTTP",
+      "httpHint": "Geen versleuteling. Alleen voor een intern netwerk.",
+      "selfsigned": "HTTPS, eigen ondertekend",
+      "selfsignedHint": "Versleuteld met een certificaat dat deze server zelf maakt. De browser vraagt één keer om het te vertrouwen.",
+      "own": "HTTPS, eigen certificaat",
+      "ownHint": "Versleuteld met je eigen certificaat, bijv. van je CA of Let's Encrypt. Nodig als Lobster via internet verbindt."
+    },
+    "certificate": "Certificaat (PEM)",
+    "certificateHint": "Het certificaat gevolgd door de tussencertificaten (full chain).",
+    "key": "Privésleutel (PEM)",
+    "keyHint": "Zonder wachtwoord. Wordt alleen op deze server bewaard, leesbaar voor root en de applicatie.",
+    "chooseFile": "Bestand kiezen",
+    "preview": "De interface komt op",
+    "apply": "Toepassen en herstarten",
+    "confirm": "Het nieuwe adres en de verbinding toepassen? De applicatie herstart en opent op het nieuwe adres.",
+    "restarting": "Instellingen toepassen en herstarten…",
+    "openingAt": "Over een paar seconden opent de interface op",
+    "selfSignedCert": "Eigen ondertekend certificaat",
+    "validUntil": "geldig tot {{date}}",
+    "errors": {
+      "invalid_host": "Vul een geldige hostnaam of een geldig IP-adres in, zonder http:// of poort.",
+      "invalid_certificate": "Het certificaat is geen geldig PEM-certificaat.",
+      "invalid_key": "De privésleutel is geen geldige PEM-sleutel, of heeft een wachtwoord.",
+      "key_mismatch": "De privésleutel hoort niet bij het certificaat.",
+      "certificate_expired": "Het certificaat is verlopen.",
+      "already_running": "Er wordt al een wijziging toegepast. Probeer het over een minuut opnieuw.",
+      "setup_done": "De installatie was al afgerond."
+    }
+  },
+  "setup": {
+    "title": "Installatie",
+    "stepOf": "Stap {{step}} van {{total}}",
+    "steps": {
+      "welcome": "Welkom",
+      "account": "Je account",
+      "web": "Webadres",
+      "channel": "Updates",
+      "data": "Gegevens",
+      "finish": "Afronden"
+    },
+    "welcomeTitle": "Welkom",
+    "welcomeText": "De installatie is klaar. Stel de applicatie in een paar stappen in: je eigen wachtwoord, het webadres, HTTPS en het updatekanaal. Alles kun je later nog wijzigen.",
+    "language": "Taal",
+    "languageHint": "Voor dit account; iedere gebruiker kiest zijn eigen taal.",
+    "start": "Installatie starten",
+    "accountTitle": "Je account",
+    "accountText": "Vervang het wachtwoord dat de installer voor {{username}} heeft aangemaakt.",
+    "newPassword": "Nieuw wachtwoord",
+    "repeatPassword": "Herhaal het wachtwoord",
+    "passwordHint": "Minstens 10 tekens.",
+    "passwordShort": "Het wachtwoord moet minstens 10 tekens hebben.",
+    "passwordMismatch": "De wachtwoorden zijn niet gelijk.",
+    "email": "E-mailadres (optioneel)",
+    "emailHint": "Voor meldingen en een wachtwoordreset door een collega.",
+    "webTitle": "Webadres en HTTPS",
+    "webText": "Hoe gebruikers en externe systemen zoals Lobster de interface bereiken.",
+    "channelTitle": "Updatekanaal",
+    "channelText": "Welke versie deze server draait. Updaten en wisselen kan altijd onder Systeem & updates.",
+    "dataTitle": "Nieuw beginnen of herstellen",
+    "dataText": "Vervangt deze server een eerdere? Herstel dan straks de back-up daarvan.",
+    "fresh": "Nieuw beginnen",
+    "freshHint": "Een lege installatie. Voeg daarna de UniFi-consoles toe.",
+    "restore": "Back-up herstellen",
+    "restoreHint": "Na de installatie opent Back-up & herstel: voeg de back-uplocatie toe en herstel daarvandaan.",
+    "finishTitle": "Klaar",
+    "finishText": "Controleer de keuzes hieronder en rond de installatie af.",
+    "address": "Adres",
+    "later": "Volgende stappen: koppel de UniFi-consoles, stel de mailserver en een back-uplocatie in. Single sign-on met Microsoft Entra ID is optioneel.",
+    "finish": "Installatie afronden",
+    "continue": "Doorgaan",
+    "switching": "Instellingen toepassen en overstappen naar het gekozen kanaal. Dit duurt een paar minuten…",
+    "notApplied": "De installatie is opgeslagen, maar de webinstellingen konden niet worden toegepast ({{message}}). Wijzig ze later onder Systeem & updates.",
+    "errors": {
+      "invalid_email": "Vul een geldig e-mailadres in.",
+      "setup_done": "De installatie was al afgerond.",
+      "not_local": "Dit account gebruikt geen wachtwoord."
+    }
   }
 }

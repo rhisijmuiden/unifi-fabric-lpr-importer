@@ -22,7 +22,7 @@ from ..security import (
     verify_password,
     verify_password_timed,
 )
-from ..services import entra, ratelimit
+from ..services import entra, ratelimit, updater
 from ..settings_store import get_section
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -46,7 +46,12 @@ def _set_session_cookie(db: Session, response: Response, token: str) -> None:
 @router.get("/config")
 def auth_config(db: Session = Depends(get_db)) -> dict:
     sso = get_section(db, "sso")
-    return {"sso_enabled": bool(sso["enabled"]), "local_login": bool(sso["allow_local_login"] or not sso["enabled"])}
+    return {
+        "sso_enabled": bool(sso["enabled"]),
+        "local_login": bool(sso["allow_local_login"] or not sso["enabled"]),
+        "license": updater.LICENSE,
+        "source_url": updater.source_url(),
+    }
 
 
 def _new_session(db: Session, user: User, request: Request) -> str:
@@ -154,10 +159,13 @@ def end_other_sessions(request: Request, user: User = Depends(current_user), db:
 
 
 @router.get("/sso/login")
-def sso_login(db: Session = Depends(get_db)) -> RedirectResponse:
+def sso_login(request: Request, db: Session = Depends(get_db)) -> RedirectResponse:
     cfg = get_section(db, "sso")
     if not cfg["enabled"]:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "sso_disabled")
+    # Every start costs a Microsoft round trip and keeps a flow in memory for 10 minutes.
+    if ratelimit.hit(f"sso-ip:{client_ip(request)}", 60) > 30:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "too_many_attempts")
     try:
         key, url = entra.start(cfg)
     except entra.SsoError as exc:
@@ -191,12 +199,12 @@ def sso_callback(request: Request, db: Session = Depends(get_db)) -> RedirectRes
     user = db.scalar(select(User).where(User.entra_oid == oid))
     if user is None:
         user = db.scalar(select(User).where(User.username == username))
-        if user is not None and user.auth_source == "local":
-            # Never take over a local account by name.
+        if user is not None and (user.auth_source == "local" or (user.entra_oid and user.entra_oid != oid)):
+            # Never take over a local account, or another Entra identity (e.g. a reused UPN), by name.
             username = f"{username} (entra)"
             user = None
     if user is None:
-        user = User(username=username, auth_source="entra", entra_oid=oid, role=role)
+        user = User(username=username, auth_source="entra", entra_oid=oid, role=role, is_active=True)
         db.add(user)
     if not user.is_active:
         return RedirectResponse("/login?error=account_disabled", status_code=302)

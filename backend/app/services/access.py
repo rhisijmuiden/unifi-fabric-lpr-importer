@@ -4,19 +4,31 @@ Base URL: https://<console>:12445/api/v1/developer, header `Authorization: Beare
 Every response is `{"code": "SUCCESS", "msg": "...", "data": ...}`; list endpoints
 add `pagination: {page_num, page_size, total}`.
 
-Endpoints used (UniFi Access API reference; license plates need Access 3.3.10+):
-  GET    /users?page_num=&page_size=        list users (incl. license_plates)
-  GET    /users/:id                         one user
-  POST   /users                             create {first_name, last_name}
-  DELETE /users/:id                         delete
-  PUT    /users/:id/license_plates          assign ["AB-123-C", ...]
-  DELETE /users/:id/license_plates/:id      unassign one plate
-  GET    /user_groups                       list groups
-  POST   /user_groups                       create {name}
-  GET    /user_groups/:id/users/all         members of a group
-  POST   /user_groups/:id/users             add [user_id, ...]
+Endpoints used, checked against the official UniFi Access API reference
+(https://assets.identity.ui.com/unifi-access/api_reference.pdf, change log up to Access 4.2.16,
+re-checked 2026-12-09: nothing changed for these endpoints); license plates need Access 3.3.10+:
+  GET    /users?page_num=&page_size=        list users (incl. license_plates)       3.5
+  GET    /users/:id                         one user                                3.4
+  POST   /users                             create {first_name, last_name}          3.2
+  PUT    /users/:id                         update {status: ACTIVE|DEACTIVATED}     3.3
+  DELETE /users/:id                         delete; only deactivated users          3.23
+  PUT    /users/:id/license_plates          assign ["AB-123-C", ...]                3.28
+  DELETE /users/:id/license_plates/:id      unassign one plate                      3.29
+  GET    /user_groups                       list groups                             3.12
+  POST   /user_groups                       create {name}; returns no data          3.11
+  GET    /user_groups/:id/users/all         members incl. subgroups                 3.19
+  POST   /user_groups/:id/users             add [user_id, ...]                      3.16
+HTTP 429 means too many requests; those are retried a few times with a pause.
+
+A plate only opens the gate when its credential_status is "active" and the user's status
+is ACTIVE (3.1 schemas); both are kept so the app can show and repair deactivated plates.
+
+The console certificate is self-signed (2.6). When it is not verified against a CA, its
+SHA-256 fingerprint is pinned on first contact and every later connection must match.
 """
 
+import hashlib
+import time
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -25,6 +37,14 @@ import httpx
 from ..config import get_settings
 
 PAGE_SIZE = 100
+RETRIES_429 = 3
+
+# Body codes from the reference that deserve their own message in the UI.
+_CODE_ALIASES = {
+    "CODE_OTHERS_UID_ADOPTED_NOT_SUPPORTED": "identity_enterprise",
+    "CODE_AUTH_FAILED": "unauthorized",
+    "CODE_ACCESS_TOKEN_INVALID": "unauthorized",
+}
 
 
 class AccessError(Exception):
@@ -39,12 +59,16 @@ class AccessUser:
     first_name: str
     last_name: str
     status: str
-    plates: list[dict[str, str]] = field(default_factory=list)  # {id, credential}
+    plates: list[dict[str, str]] = field(default_factory=list)  # {id, credential, status}
+
+    @property
+    def is_active(self) -> bool:
+        return self.status.upper() in ("", "ACTIVE")
 
     @classmethod
     def from_api(cls, data: dict[str, Any]) -> "AccessUser":
         plates = [
-            {"id": str(p.get("id", "")), "credential": str(p.get("credential", ""))}
+            {"id": str(p.get("id", "")), "credential": str(p.get("credential", "")), "status": str(p.get("credential_status") or "active")}
             for p in data.get("license_plates") or []
             if p.get("credential")
         ]
@@ -58,7 +82,9 @@ class AccessUser:
 
 
 class AccessClient:
-    def __init__(self, base_url: str, token: str, verify_tls: bool = False, transport: httpx.BaseTransport | None = None):
+    def __init__(self, base_url: str, token: str, verify_tls: bool = False, transport: httpx.BaseTransport | None = None, cert_pin: str = ""):
+        self.cert_pin = cert_pin.lower()
+        self.cert_sha256 = ""  # fingerprint seen on the last connection
         self._http = httpx.Client(
             base_url=f"{base_url.rstrip('/')}/api/v1/developer",
             headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
@@ -76,15 +102,40 @@ class AccessClient:
     def __exit__(self, *exc: object) -> None:
         self.close()
 
+    def _send(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
+        for attempt in range(RETRIES_429 + 1):
+            try:
+                r = self._http.request(method, path, **kwargs)
+            except httpx.ConnectError as exc:
+                raise AccessError("connection_failed", str(exc)) from exc
+            except httpx.TimeoutException as exc:
+                raise AccessError("timeout", str(exc)) from exc
+            except httpx.HTTPError as exc:
+                raise AccessError("http_error", str(exc)) from exc
+            self._check_certificate(r)
+            if r.status_code != 429 or attempt == RETRIES_429:
+                return r
+            try:
+                wait = float(r.headers.get("retry-after", ""))
+            except ValueError:
+                wait = 2.0**attempt
+            time.sleep(min(max(wait, 0.5), 10.0))
+        return r
+
+    def _check_certificate(self, r: httpx.Response) -> None:
+        stream = r.extensions.get("network_stream")
+        ssl_object = stream.get_extra_info("ssl_object") if stream is not None else None
+        der = ssl_object.getpeercert(binary_form=True) if ssl_object is not None else None
+        if not der:  # mock transport in tests and demos
+            return
+        self.cert_sha256 = hashlib.sha256(der).hexdigest()
+        if self.cert_pin and self.cert_sha256 != self.cert_pin:
+            raise AccessError("certificate_changed", f"expected {self.cert_pin[:16]}…, got {self.cert_sha256[:16]}…")
+
     def _call(self, method: str, path: str, **kwargs: Any) -> Any:
-        try:
-            r = self._http.request(method, path, **kwargs)
-        except httpx.ConnectError as exc:
-            raise AccessError("connection_failed", str(exc)) from exc
-        except httpx.TimeoutException as exc:
-            raise AccessError("timeout", str(exc)) from exc
-        except httpx.HTTPError as exc:
-            raise AccessError("http_error", str(exc)) from exc
+        r = self._send(method, path, **kwargs)
+        if r.status_code == 429:
+            raise AccessError("rate_limited", "the console keeps answering 429 Too Many Requests")
         if r.status_code == 401:
             raise AccessError("unauthorized", "the API token was refused")
         if r.status_code == 403:
@@ -96,7 +147,8 @@ class AccessClient:
         except ValueError as exc:
             raise AccessError("invalid_response", f"HTTP {r.status_code}") from exc
         if r.status_code >= 400 or body.get("code") != "SUCCESS":
-            raise AccessError(str(body.get("code") or f"HTTP_{r.status_code}"), str(body.get("msg") or ""))
+            code = str(body.get("code") or f"HTTP_{r.status_code}")
+            raise AccessError(_CODE_ALIASES.get(code, code), str(body.get("msg") or ""))
         return body
 
     def probe(self) -> dict[str, int]:
@@ -127,6 +179,8 @@ class AccessClient:
         return AccessUser.from_api(data)
 
     def delete_user(self, user_id: str) -> None:
+        # Access only deletes deactivated users (reference 3.23), so deactivate first.
+        self._call("PUT", f"/users/{user_id}", json={"status": "DEACTIVATED"})
         self._call("DELETE", f"/users/{user_id}")
 
     def assign_plates(self, user_id: str, plates: list[str]) -> None:
@@ -165,4 +219,4 @@ def client_for(console: Any, token: str) -> AccessClient:
         from .access_mock import transport_for
 
         transport = transport_for(console)
-    return AccessClient(f"https://{console.host}:{console.port}", token, console.verify_tls, transport)
+    return AccessClient(f"https://{console.host}:{console.port}", token, console.verify_tls, transport, "" if console.verify_tls else (getattr(console, "cert_sha256", "") or ""))

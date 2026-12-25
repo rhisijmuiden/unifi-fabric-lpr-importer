@@ -47,6 +47,8 @@ export interface SystemInfo {
   channel: string | null;
   commit: string | null;
   commit_date: string | null;
+  license: string;
+  source_url: string;
   python: string;
   uptime_seconds: number;
 }
@@ -96,6 +98,7 @@ export interface Console {
   is_active: boolean;
   sort_order: number;
   api_token_set: boolean;
+  cert_sha256: string;
   last_test_at: string | null;
   last_test_ok: boolean | null;
   last_test_message: string;
@@ -114,6 +117,8 @@ export interface ConsoleTestResult {
 export interface Presence {
   user: string;
   groups: string[];
+  /** false: Access holds the plate but the plate or its user is deactivated, so the gate stays closed. */
+  active: boolean;
   seen_at: string | null;
 }
 
@@ -382,4 +387,29 @@ export interface SecuritySettings {
   https: boolean;
   cookie_secure: boolean;
   secret_key_ok: boolean;
+}
+
+export type WebMode = "http" | "selfsigned" | "own" | "keep";
+
+export interface WebInfo {
+  base_url: string;
+  host: string;
+  port: number;
+  https: boolean;
+  mode: "http" | "selfsigned" | "own";
+  certificate: { subject: string; issuer: string; self_signed: boolean; not_after: string; names: string[] } | null;
+  status: { state: "idle" | "running" | "success" | "failed"; message?: string };
+}
+
+export interface SetupStatus {
+  pending: boolean;
+  web?: WebInfo;
+  channel?: string | null;
+}
+
+export interface WebChange {
+  mode: WebMode;
+  host: string;
+  cert_pem: string;
+  key_pem: string;
 }
