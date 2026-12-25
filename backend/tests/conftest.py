@@ -16,6 +16,7 @@ def app_env(tmp_path, monkeypatch):
     monkeypatch.setenv("LPR_DATABASE_URL", f"sqlite:///{tmp_path / 'test.db'}")
     monkeypatch.setenv("LPR_SECRET_KEY", "test-secret")
     monkeypatch.setenv("LPR_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("LPR_UPDATE_LOG_DIR", str(tmp_path / "log"))
     monkeypatch.setenv("LPR_FRONTEND_DIST", str(tmp_path / "no-dist"))
     monkeypatch.setenv("LPR_ACCESS_MOCK", "empty")
     monkeypatch.setenv("LPR_JOBS_INLINE", "true")

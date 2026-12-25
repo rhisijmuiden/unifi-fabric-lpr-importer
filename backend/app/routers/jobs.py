@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from ..db import get_db
 from ..deps import current_user
@@ -12,7 +12,7 @@ router = APIRouter(prefix="/api/jobs", tags=["jobs"])
 
 @router.get("")
 def list_jobs(db: Session = Depends(get_db), _: User = Depends(current_user), limit: int = Query(10, ge=1, le=100)) -> list[dict]:
-    return [jobs.to_dict(j, with_log=False) for j in db.scalars(select(Job).order_by(Job.id.desc()).limit(limit))]
+    return [jobs.to_dict(j, with_log=False) for j in db.scalars(select(Job).options(defer(Job.log)).order_by(Job.id.desc()).limit(limit))]
 
 
 @router.get("/{job_id}")

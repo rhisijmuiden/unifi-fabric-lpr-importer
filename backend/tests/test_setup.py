@@ -116,3 +116,24 @@ def test_viewer_cannot_change_web(client, db):
     client.post("/api/auth/login", json={"username": "viewer", "password": "viewer-password-1"})
     assert client.put("/api/system/web", json={"mode": "http"}).status_code == 403
     assert client.get("/api/setup/status").json() == {"pending": False}
+
+
+def test_config_status_prefers_newest_of_app_and_root(app_env):
+    import json
+
+    from app.services import webconfig
+
+    state = app_env / "state"
+    log = app_env / "log"
+    state.mkdir(parents=True, exist_ok=True)
+    log.mkdir(parents=True, exist_ok=True)
+    assert webconfig.read_status() == {"state": "idle"}
+    (state / "config-status.json").write_text(
+        json.dumps({"state": "running", "message": "Requested", "updated_at": "2026-12-01T10:00:00+00:00"})
+    )
+    assert webconfig.read_status()["state"] == "running"
+    # configure.sh runs as root and writes its status to the root-owned log directory.
+    (log / "config-status.json").write_text(
+        json.dumps({"state": "success", "message": "https://lpr.example.test:8080", "updated_at": "2026-12-01T10:01:00+00:00"})
+    )
+    assert webconfig.read_status()["state"] == "success"

@@ -6,6 +6,7 @@ import does not block the request that started it.
 
 import logging
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -21,6 +22,9 @@ from . import notify
 log = logging.getLogger(__name__)
 
 MAX_LOG = 2000
+# Log entries are written to the database at most this often (seconds), so a big
+# job does not rewrite its whole log JSON on every step.
+FLUSH_INTERVAL = 1.0
 
 # Jobs that change the consoles run one at a time, so two imports never create
 # the same Access user or group twice. Later jobs wait in the "queued" state.
@@ -45,24 +49,47 @@ class JobContext:
         self.db = db
         self.job = job
         self.actor = actor
+        self._pending: list[dict[str, Any]] = []
+        self._logged = len(job.log or [])
+        self._last_flush = time.monotonic()
+        # Counters kept here too: a db.rollback() in a job body would otherwise drop
+        # the steps counted since the last commit.
+        self._counts = {"processed": job.processed or 0, "succeeded": job.succeeded or 0, "failed": job.failed or 0}
 
     def add_total(self, count: int) -> None:
         self.job.total += count
         self.db.commit()
 
     def step(self, ok: bool, message: str, **details: Any) -> None:
-        self.job.processed += 1
-        if ok:
-            self.job.succeeded += 1
-        else:
-            self.job.failed += 1
+        self._counts["processed"] += 1
+        self._counts["succeeded" if ok else "failed"] += 1
+        self.apply_counts()
         self.note(message, ok, **details)
 
+    def apply_counts(self) -> None:
+        for field, value in self._counts.items():
+            setattr(self.job, field, value)
+
     def note(self, message: str, ok: bool = True, **details: Any) -> None:
-        if len(self.job.log) < MAX_LOG:
-            entry = {"at": datetime.now(timezone.utc).isoformat(), "ok": ok, "message": message, **details}
-            self.job.log = [*self.job.log, entry]
+        if self._logged + len(self._pending) < MAX_LOG:
+            self._pending.append({"at": datetime.now(timezone.utc).isoformat(), "ok": ok, "message": message, **details})
+        if not ok or time.monotonic() - self._last_flush >= FLUSH_INTERVAL:
+            self.flush()
+
+    def take_pending(self) -> list[dict[str, Any]]:
+        """Entries not written yet; the caller becomes responsible for storing them."""
+        pending, self._pending = self._pending, []
+        return pending
+
+    def flush(self) -> None:
+        """Write buffered log entries and counters in one commit."""
+        if self._pending:
+            self.job.log = [*(self.job.log or []), *self._pending][:MAX_LOG]
+            self._logged = len(self.job.log)
+            self._pending = []
+        self.apply_counts()
         self.db.commit()
+        self._last_flush = time.monotonic()
 
 
 JobFn = Callable[[JobContext], dict[str, Any] | None]
@@ -95,14 +122,19 @@ def _run(job_id: int, actor: Actor, fn: JobFn) -> None:
         ctx = JobContext(db, job, actor)
         try:
             result = fn(ctx) or {}
+            ctx.flush()
             job.params = {**job.params, "result": result}
             job.status = "done"
         except Exception as exc:  # report every failure in the job instead of losing it
             log.exception("job %s failed", job_id)
+            pending = ctx.take_pending()
             db.rollback()
             job = db.get(Job, job_id)
+            ctx.job = job
+            ctx.apply_counts()
             job.status = "failed"
-            job.log = [*job.log, {"at": datetime.now(timezone.utc).isoformat(), "ok": False, "message": str(exc)}]
+            entries = [*(job.log or []), *pending][:MAX_LOG]
+            job.log = [*entries, {"at": datetime.now(timezone.utc).isoformat(), "ok": False, "message": str(exc)}]
         job.finished_at = datetime.now(timezone.utc)
         db.commit()
         if lock is not None:

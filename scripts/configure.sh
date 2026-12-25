@@ -17,8 +17,12 @@ CONF_DIR=/etc/lpr-importer
 ENV_FILE=$CONF_DIR/lpr-importer.env
 TLS_DIR=$CONF_DIR/tls
 INITIAL=$CONF_DIR/initial-admin
+LIBEXEC=/usr/local/libexec/lpr-importer
+LOG_DIR=/var/log/lpr-importer
 REQUEST=$STATE_DIR/config-request.json
-STATUS=$STATE_DIR/config-status.json
+# Root never writes into the app-writable STATE_DIR (a symlink there could point anywhere):
+# status and log go to the root-owned LOG_DIR, which the app can read.
+STATUS=$LOG_DIR/config-status.json
 PORT=8080
 
 MODE=keep
@@ -57,13 +61,18 @@ host_of_url() { local u=${1#*://}; u=${u%%/*}; echo "${u%:*}"; }
 
 write_status() {  # state, message
   [[ $FROM_REQUEST == 1 ]] || return 0
+  install -d -o root -g root -m 0755 "$LOG_DIR"
   python3 - "$STATUS" "$1" "$2" <<'PY'
-import datetime, json, sys
+import datetime, json, os, sys
 path, state, message = sys.argv[1:4]
-json.dump({"state": state, "message": message,
-           "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat()}, open(path, "w"))
+data = json.dumps({"state": state, "message": message,
+                   "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat()})
+tmp = path + ".tmp"
+fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o644)
+with os.fdopen(fd, "w") as f:
+    f.write(data)
+os.replace(tmp, path)
 PY
-  chown "$APP_USER": "$STATUS" 2>/dev/null || true
 }
 
 fail() {
@@ -99,7 +108,8 @@ console_info() {
 }
 
 if [[ $FROM_REQUEST == 1 ]]; then
-  exec >>"$STATE_DIR/config.log" 2>&1
+  install -d -o root -g root -m 0755 "$LOG_DIR"
+  exec >>"$LOG_DIR/config.log" 2>&1
   echo "===== $(date -Is) configuration requested ====="
 fi
 
@@ -115,7 +125,7 @@ cleanup() { [[ -n "$TMP" ]] && rm -rf "$TMP"; }
 trap cleanup EXIT
 
 if [[ $FROM_REQUEST == 1 ]]; then
-  [[ -f "$REQUEST" ]] || fail "No configuration request"
+  [[ -f "$REQUEST" && ! -L "$REQUEST" ]] || fail "No configuration request"
   TMP=$(mktemp -d)
   chmod 0700 "$TMP"
   # Read the request with Python: certificate and key are written to private files, the rest to shell variables.
@@ -213,11 +223,13 @@ write_status success "$SCHEME://$HOST:$PORT"
 if [[ -n "$CHANNEL" ]]; then
   current=$(runuser -u "$APP_USER" -- git -C "$APP_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null || true)
   if [[ "$CHANNEL" != "$current" ]]; then
-    python3 -c 'import json,sys,datetime;json.dump({"channel":sys.argv[1],"requested_by":"setup","requested_at":datetime.datetime.now(datetime.timezone.utc).isoformat()},open(sys.argv[2],"w"))' \
-      "$CHANNEL" "$STATE_DIR/update-request.json"
-    chown "$APP_USER": "$STATE_DIR/update-request.json"
-    # Already inside lpr-importer-update.service: continue with the channel switch right here.
-    exec "$APP_DIR/scripts/update.sh"
+    # Written as the app user: root does not create files in the app's directory.
+    runuser -u "$APP_USER" -- python3 -c 'import json,sys,datetime;json.dump({"channel":sys.argv[1],"requested_by":"setup","requested_at":datetime.datetime.now(datetime.timezone.utc).isoformat()},open(sys.argv[2],"w"))' \
+      "$CHANNEL" "$STATE_DIR/update-request.json" || fail "Could not request the channel switch"
+    # Already inside lpr-importer-update.service: continue with the channel switch right here,
+    # with the root-owned copy of the updater (never the app-writable one in $APP_DIR).
+    [[ -x "$LIBEXEC/update.sh" ]] || fail "The updater is not installed in $LIBEXEC"
+    exec "$LIBEXEC/update.sh"
   fi
 fi
 exit 0

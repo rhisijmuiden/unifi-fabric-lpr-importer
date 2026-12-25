@@ -307,7 +307,8 @@
       "not_found": "The Access API was not found on this address. Check that UniFi Access 3.3.10 or newer runs on this console (needed for license plates).",
       "http_error": "The connection failed. If “Verify the certificate” is on, try it off.",
       "rate_limited": "The console answered “too many requests”. Wait a minute and try again.",
-      "identity_enterprise": "This console uses Identity Enterprise. UniFi does not offer the Access API there."
+      "identity_enterprise": "This console uses Identity Enterprise. UniFi does not offer the Access API there.",
+      "certificate_changed": "The console presents a different certificate than the one trusted earlier. If you reinstalled the console or renewed its certificate, open the console and choose “Trust current certificate”. Otherwise someone may be intercepting the connection."
     },
     "connected": "Connected",
     "unreachable": "Unreachable",
@@ -364,7 +365,12 @@
     "errors": {
       "name_taken": "A console with this name already exists.",
       "token_required": "Enter the Access API token."
-    }
+    },
+    "tokenUnchanged": "Leave empty to keep the current token. A new address needs the token again.",
+    "certificate": "Console certificate",
+    "certificatePinned": "Trusted on first contact. Connections with a different certificate are refused.",
+    "certificateNotPinned": "Not trusted yet: it is remembered on the next connection.",
+    "trustCertificate": "Trust current certificate"
   },
   "vehicles": {
     "title": "Vehicles",
@@ -421,7 +427,9 @@
       "invalid_plate": "This is not a valid license plate.",
       "plate_exists": "This plate is already in the list."
     },
-    "intro": "Every known plate, with per console whether it is present in UniFi Access."
+    "intro": "Every known plate, with per console whether it is present in UniFi Access.",
+    "inactive": "Deactivated",
+    "inactiveHint": "The plate is on the console, but the plate or its Access user is deactivated, so the gate does not open."
   },
   "import": {
     "title": "Import",

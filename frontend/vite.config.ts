@@ -8,6 +8,16 @@ export default defineConfig({
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        // Libraries change less often than the app: a separate chunk stays cached across updates.
+        manualChunks(id) {
+          if (id.includes("node_modules")) return "vendor";
+        },
+      },
+    },
+  },
   server: {
     proxy: { "/api": "http://127.0.0.1:8080" },
   },

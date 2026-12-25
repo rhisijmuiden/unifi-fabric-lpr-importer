@@ -103,8 +103,11 @@ def list_targets(db: Session = Depends(get_db), _: User = Depends(require_admin)
 
 def _apply(target: BackupTarget, body: BackupTargetIn) -> None:
     target.name = body.name.strip()
-    if target.protocol != body.protocol or target.host != clean_host(body.host):
+    if (target.protocol, target.host, target.port) != (body.protocol, clean_host(body.host), body.port or remote.DEFAULT_PORTS[body.protocol]):
+        # New server: forget the pinned key, and never send the old password to it.
         target.host_key = ""
+        if body.password is None:
+            target.password = ""
     target.protocol = body.protocol
     target.host = clean_host(body.host)
     target.port = body.port or remote.DEFAULT_PORTS[body.protocol]
@@ -163,9 +166,11 @@ def test_target(body: BackupTargetTestIn, db: Session = Depends(get_db), _: User
     probe = BackupTarget(host_key="", password="")
     _apply(probe, BackupTargetIn(**{**body.model_dump(exclude={"target_id"}), "name": body.name or "test"}))
     if stored is not None:
-        if body.password is None:
+        same_endpoint = (stored.protocol, stored.host, stored.port, getattr(stored, "url", "")) == (probe.protocol, probe.host, probe.port, getattr(probe, "url", ""))
+        # Stored secrets and pinned keys are only used for the server they were entered for.
+        if body.password is None and same_endpoint:
             probe.password = stored.password
-        if body.host_key is None and stored.protocol == probe.protocol and stored.host == probe.host:
+        if body.host_key is None and same_endpoint:
             probe.host_key = stored.host_key
     try:
         conn = remote.connect(backup.target_config(db, probe))
@@ -178,7 +183,7 @@ def test_target(body: BackupTargetTestIn, db: Session = Depends(get_db), _: User
             conn.close()
     except remote.RemoteError as exc:
         return {"ok": False, "code": exc.code, "message": str(exc)}
-    if stored is not None and conn.host_key and not stored.host_key:
+    if stored is not None and same_endpoint and conn.host_key and not stored.host_key:
         stored.host_key = conn.host_key
         db.commit()
     backups = [f for f in files if backup.parse_name(f.name)]

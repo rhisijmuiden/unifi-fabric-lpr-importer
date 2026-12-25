@@ -69,8 +69,12 @@ def _clean_list(values: list[str]) -> list[str]:
 
 def _apply(s: ImportSchedule, body: ImportScheduleIn) -> None:
     host = clean_host(body.host) if body.protocol != "url" else ""
-    if s.protocol != body.protocol or s.host != host:
+    url = body.url.strip() if body.protocol == "url" else ""
+    if (s.protocol, s.host, s.port, s.url) != (body.protocol, host, body.port or PORTS[body.protocol], url):
+        # New server: forget the pinned key, and never send the old password to it.
         s.host_key = ""
+        if body.password is None:
+            s.password = ""
     s.name = body.name.strip()
     s.is_enabled = body.is_enabled
     s.protocol = body.protocol
@@ -164,9 +168,11 @@ def test_schedule(body: ImportScheduleTestIn, db: Session = Depends(get_db), _: 
     probe = ImportSchedule(host_key="", password="")
     _apply(probe, ImportScheduleIn(**{**body.model_dump(exclude={"schedule_id"}), "name": body.name or "test"}))
     if stored is not None:
-        if body.password is None:
+        same_endpoint = (stored.protocol, stored.host, stored.port, getattr(stored, "url", "")) == (probe.protocol, probe.host, probe.port, getattr(probe, "url", ""))
+        # Stored secrets and pinned keys are only used for the server they were entered for.
+        if body.password is None and same_endpoint:
             probe.password = stored.password
-        if body.host_key is None and stored.protocol == probe.protocol and stored.host == probe.host:
+        if body.host_key is None and same_endpoint:
             probe.host_key = stored.host_key
     try:
         content = import_schedules.fetch(db, probe)
@@ -177,7 +183,7 @@ def test_schedule(body: ImportScheduleTestIn, db: Session = Depends(get_db), _: 
     except import_schedules.ScheduleError as exc:
         return {"ok": False, "code": exc.code, "message": str(exc)}
     host_key = probe.host_key if probe.protocol == "scp" else ""
-    if stored is not None and host_key and not stored.host_key:
+    if stored is not None and same_endpoint and host_key and not stored.host_key:
         stored.host_key = host_key
         db.commit()
     result: dict = {"ok": True, "bytes": len(content), "headers": headers, "sample": raw[:5], "suggested": suggest_mapping(headers), "host_key": host_key}

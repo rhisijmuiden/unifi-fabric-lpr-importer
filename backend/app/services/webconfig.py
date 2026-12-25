@@ -142,7 +142,13 @@ def request_change(
     )
     result = subprocess.run(shlex.split(settings.update_command), capture_output=True, text=True, timeout=30)
     if result.returncode != 0:
-        (state / "config-status.json").write_text(json.dumps({"state": "failed", "message": "Could not start the configuration service"}))
+        (state / "config-status.json").write_text(json.dumps(
+                {
+                    "state": "failed",
+                    "message": "Could not start the configuration service",
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                }
+            ))
         request.unlink(missing_ok=True)
         raise WebConfigError(result.stderr.strip() or "service_unavailable")
 
@@ -163,7 +169,16 @@ def _stale(status: dict[str, Any]) -> bool:
 
 
 def read_status() -> dict[str, Any]:
-    try:
-        return json.loads((get_settings().state_dir / "config-status.json").read_text())
-    except (OSError, ValueError):
+    """The newest of the app's own "requested" status and the one configure.sh (root) writes."""
+    settings = get_settings()
+    found: list[dict[str, Any]] = []
+    for path in (settings.state_dir / "config-status.json", settings.update_log_dir / "config-status.json"):
+        try:
+            data = json.loads(path.read_text())
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict):
+            found.append(data)
+    if not found:
         return {"state": "idle"}
+    return max(found, key=lambda d: str(d.get("updated_at", "")))

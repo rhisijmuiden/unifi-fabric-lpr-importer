@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { memo, useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Download, Pencil, Plus, RefreshCw, Search, Send, Trash2, Truck, X } from "lucide-react";
@@ -303,6 +303,55 @@ function AdoptDialog({ candidates, onClose }: { candidates: AdoptCandidate[]; on
 
 type PresenceFilter = "" | "missing" | "complete";
 
+/** One table row; memoized so toggling one checkbox only re-renders that row. */
+const VehicleRow = memo(function VehicleRow({
+  vehicle: v,
+  consoles,
+  canEdit,
+  selected,
+  onToggle,
+  onEdit,
+}: {
+  vehicle: Vehicle;
+  consoles: VehicleList["consoles"];
+  canEdit: boolean;
+  selected: boolean;
+  onToggle: (id: number, on: boolean) => void;
+  onEdit: (vehicle: Vehicle) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <tr className={selected ? "bg-lucht/10" : "hover:bg-surface/60"}>
+      {canEdit && (
+        <td className="px-4 py-2.5">
+          <Checkbox checked={selected} onChange={(on) => onToggle(v.id, on)} />
+        </td>
+      )}
+      <td className="px-4 py-2.5">
+        <Plate value={v.plate} />
+        {v.description && <div className="mt-1 text-xs text-muted">{v.description}</div>}
+      </td>
+      <td className="px-4 py-2.5 font-medium">{v.department || "–"}</td>
+      <td className="px-4 py-2.5">
+        <Tag>{v.location}</Tag>
+      </td>
+      <td className="px-4 py-2.5 text-muted">{v.group_name || "–"}</td>
+      {consoles.map((c) => (
+        <td key={c.id} className="px-4 py-2.5">
+          {c.last_scan_at || v.presence[String(c.id)] ? <PresenceCell presence={v.presence[String(c.id)]} /> : <span className="text-xs text-muted" title={t("vehicles.notScanned")}>?</span>}
+        </td>
+      ))}
+      {canEdit && (
+        <td className="px-4 py-2.5 text-right">
+          <Button variant="ghost" size="icon" onClick={() => onEdit(v)} aria-label={t("common.edit")}>
+            <Pencil className="h-4 w-4" />
+          </Button>
+        </td>
+      )}
+    </tr>
+  );
+});
+
 export function VehiclesPage() {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -317,7 +366,14 @@ export function VehiclesPage() {
   const [action, setAction] = useState<"assign" | "remove" | "edit" | "adopt" | null>(null);
   const [jobId, setJobId] = useState<number | null>(null);
 
-  const params = new URLSearchParams({ q, department, location, group }).toString();
+  // Wait for a pause in typing before the search text goes to the server.
+  const [search, setSearch] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(q), 250);
+    return () => clearTimeout(timer);
+  }, [q]);
+
+  const params = new URLSearchParams({ q: search, department, location, group }).toString();
   const list = useQuery({ queryKey: ["vehicles", "list", params], queryFn: () => api<VehicleList>(`/vehicles?${params}`), placeholderData: keepPreviousData });
   const filters = useFilters();
   const adopt = useQuery({ queryKey: ["adopt"], queryFn: () => api<AdoptCandidate[]>("/vehicles/adopt") });
@@ -326,8 +382,8 @@ export function VehiclesPage() {
     onSuccess: (job) => setJobId(job.id),
   });
 
-  const consoles = list.data?.consoles ?? [];
-  const active = consoles.filter((c) => c.is_active);
+  const consoles = useMemo(() => list.data?.consoles ?? [], [list.data]);
+  const active = useMemo(() => consoles.filter((c) => c.is_active), [consoles]);
   const items = useMemo(() => {
     const all = list.data?.items ?? [];
     if (!presence) return all;
@@ -338,13 +394,16 @@ export function VehiclesPage() {
   }, [list.data, presence, active]);
   const ids = items.map((v) => v.id);
   const chosen = ids.filter((id) => selected.has(id));
-  const toggle = (id: number, on: boolean) =>
-    setSelected((s) => {
-      const n = new Set(s);
-      if (on) n.add(id);
-      else n.delete(id);
-      return n;
-    });
+  const toggle = useCallback(
+    (id: number, on: boolean) =>
+      setSelected((s) => {
+        const n = new Set(s);
+        if (on) n.add(id);
+        else n.delete(id);
+        return n;
+      }),
+    [],
+  );
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["vehicles"] });
     qc.invalidateQueries({ queryKey: ["adopt"] });
@@ -460,34 +519,7 @@ export function VehiclesPage() {
             </thead>
             <tbody className="divide-y divide-line">
               {items.map((v) => (
-                <tr key={v.id} className={selected.has(v.id) ? "bg-lucht/10" : "hover:bg-surface/60"}>
-                  {canEdit && (
-                    <td className="px-4 py-2.5">
-                      <Checkbox checked={selected.has(v.id)} onChange={(on) => toggle(v.id, on)} />
-                    </td>
-                  )}
-                  <td className="px-4 py-2.5">
-                    <Plate value={v.plate} />
-                    {v.description && <div className="mt-1 text-xs text-muted">{v.description}</div>}
-                  </td>
-                  <td className="px-4 py-2.5 font-medium">{v.department || "–"}</td>
-                  <td className="px-4 py-2.5">
-                    <Tag>{v.location}</Tag>
-                  </td>
-                  <td className="px-4 py-2.5 text-muted">{v.group_name || "–"}</td>
-                  {consoles.map((c) => (
-                    <td key={c.id} className="px-4 py-2.5">
-                      {c.last_scan_at || v.presence[String(c.id)] ? <PresenceCell presence={v.presence[String(c.id)]} /> : <span className="text-xs text-muted" title={t("vehicles.notScanned")}>?</span>}
-                    </td>
-                  ))}
-                  {canEdit && (
-                    <td className="px-4 py-2.5 text-right">
-                      <Button variant="ghost" size="icon" onClick={() => setEditing(v)} aria-label={t("common.edit")}>
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                    </td>
-                  )}
-                </tr>
+                <VehicleRow key={v.id} vehicle={v} consoles={consoles} canEdit={canEdit} selected={selected.has(v.id)} onToggle={toggle} onEdit={setEditing} />
               ))}
               {list.data && !items.length && (
                 <tr>

@@ -1,3 +1,4 @@
+import asyncio
 import base64
 from email.message import EmailMessage
 from email.utils import formataddr, make_msgid
@@ -58,7 +59,7 @@ async def send_mail(cfg: dict[str, Any], to: str, subject: str, text: str, html:
         if method == "password" and cfg.get("username"):
             await smtp.login(cfg["username"], cfg.get("password") or "")
         elif method == "oauth2_m365":
-            token = _m365_token(cfg)
+            token = await asyncio.to_thread(_m365_token, cfg)  # msal does blocking HTTP
             user = cfg.get("username") or cfg["from_address"]
             auth = base64.b64encode(f"user={user}\x01auth=Bearer {token}\x01\x01".encode()).decode()
             response = await smtp.execute_command(b"AUTH", b"XOAUTH2", auth.encode())

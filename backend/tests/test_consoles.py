@@ -10,8 +10,12 @@ def add_console(client, name="Wognum", host="wognum.local", token="token-1"):
 def test_console_crud_hides_token(admin_client):
     c = add_console(admin_client, host="https://10.0.0.5:12445/")
     assert c["host"] == "10.0.0.5" and c["api_token_set"] and "api_token" not in c
+    r = admin_client.put(f"/api/consoles/{c['id']}", json={"name": "Wognum Hub", "location": "Wognum", "host": "10.0.0.5"})
+    assert r.json()["api_token_set"]  # token kept when omitted and the address is unchanged
     r = admin_client.put(f"/api/consoles/{c['id']}", json={"name": "Wognum", "location": "Wognum", "host": "10.0.0.6"})
-    assert r.json()["api_token_set"]  # token kept when omitted
+    assert r.status_code == 400 and r.json()["detail"] == "token_required"  # a new address needs the token again
+    r = admin_client.put(f"/api/consoles/{c['id']}", json={"name": "Wognum", "location": "Wognum", "host": "10.0.0.6", "api_token": "token-2"})
+    assert r.json()["host"] == "10.0.0.6" and r.json()["api_token_set"]
     assert admin_client.post("/api/consoles", json={"name": "Wognum", "host": "x", "api_token": "t"}).status_code == 409
     assert admin_client.delete(f"/api/consoles/{c['id']}").status_code == 204
 
@@ -25,6 +29,9 @@ def test_connection_test(admin_client):
     c = add_console(admin_client)
     r = admin_client.post("/api/consoles/test", json={"host": "wognum.local", "console_id": c["id"]})
     assert r.json()["ok"]
+    # The stored token is never sent to another address.
+    r = admin_client.post("/api/consoles/test", json={"host": "attacker.example", "console_id": c["id"]})
+    assert r.status_code == 400 and r.json()["detail"] == "token_required"
     r = admin_client.post(f"/api/consoles/{c['id']}/test")
     assert r.json()["ok"]
     assert admin_client.get("/api/consoles").json()[0]["last_test_ok"] is True

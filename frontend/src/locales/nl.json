@@ -307,7 +307,8 @@
       "not_found": "Op dit adres is geen Access API gevonden. Controleer of UniFi Access 3.3.10 of nieuwer op deze console draait (nodig voor kentekens).",
       "http_error": "De verbinding is mislukt. Staat “Certificaat controleren” aan, probeer het dan uit.",
       "rate_limited": "De console meldt “te veel verzoeken”. Wacht een minuut en probeer het opnieuw.",
-      "identity_enterprise": "Deze console gebruikt Identity Enterprise. Daar biedt UniFi de Access API niet aan."
+      "identity_enterprise": "Deze console gebruikt Identity Enterprise. Daar biedt UniFi de Access API niet aan.",
+      "certificate_changed": "De console toont een ander certificaat dan eerder vertrouwd. Heb je de console opnieuw geïnstalleerd of het certificaat vernieuwd, open dan de console en kies “Huidig certificaat vertrouwen”. Anders kan iemand de verbinding onderscheppen."
     },
     "connected": "Verbonden",
     "unreachable": "Niet bereikbaar",
@@ -364,7 +365,12 @@
     "errors": {
       "name_taken": "Er bestaat al een console met deze naam.",
       "token_required": "Vul het Access API-token in."
-    }
+    },
+    "tokenUnchanged": "Laat leeg om het huidige token te houden. Een nieuw adres vraagt het token opnieuw.",
+    "certificate": "Certificaat van de console",
+    "certificatePinned": "Vertrouwd bij het eerste contact. Verbindingen met een ander certificaat worden geweigerd.",
+    "certificateNotPinned": "Nog niet vertrouwd: het wordt onthouden bij de volgende verbinding.",
+    "trustCertificate": "Huidig certificaat vertrouwen"
   },
   "vehicles": {
     "title": "Voertuigen",
@@ -421,7 +427,9 @@
       "invalid_plate": "Dit is geen geldig kenteken.",
       "plate_exists": "Dit kenteken staat al in de lijst."
     },
-    "intro": "Alle bekende kentekens, met per console of ze in UniFi Access aanwezig zijn."
+    "intro": "Alle bekende kentekens, met per console of ze in UniFi Access aanwezig zijn.",
+    "inactive": "Gedeactiveerd",
+    "inactiveHint": "Het kenteken staat op de console, maar het kenteken of de Access-gebruiker is gedeactiveerd, dus de slagboom gaat niet open."
   },
   "import": {
     "title": "Importeren",
