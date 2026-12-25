@@ -1,13 +1,15 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 – 2026-12-25
 
 ### Security
 - **Updater can no longer be used to become root.** The update unit runs a root-owned copy in
   `/usr/local/libexec/lpr-importer/`, fetches the code as root into a root-owned mirror from a pinned repository URL
   (`/etc/lpr-importer/update.conf`), installs the systemd/sudoers files from that verified commit instead of the
   app-writable `/opt/lpr-importer`, and writes its log and status to root-owned `/var/log/lpr-importer/`. Existing
-  servers switch over during the first update with this version.
+  servers switch over during the first update with this version. The web address / HTTPS helper (`configure.sh`) gets
+  the same treatment: it runs from the root-owned copy, writes its status and log to `/var/log/lpr-importer/` and no
+  longer creates or `chown`s files in the app's state directory.
 - **UniFi Access consoles: certificate pinning.** The console's self-signed certificate is pinned on first contact
   (trust on first use); a different certificate is refused (`certificate_changed`), so the Access API token cannot be
   intercepted. New **Trust current certificate** button for a console reinstall or certificate renewal.
@@ -31,6 +33,23 @@
   only when they change; pages are loaded on demand and libraries sit in their own cached chunk.
 
 ### Added
+- **Proxmox LXC template** (Debian 13) with the application installed, published as a release asset on every change
+  to `main` (and as pre-release `template-test` for the test channel). Download it in Proxmox under CT Templates ›
+  Download from URL. A new container finishes the installation on its first start (own database, secret key, first
+  admin) and shows the address, username and password on its console.
+- `scripts/proxmox-create-ct.sh`: on the Proxmox host, downloads the template, creates and starts the container and
+  prints the sign-in.
+- **Documentation**: what you can use the application for (`docs/use-cases.md`) and copy-paste examples for CSV files,
+  the REST API (curl, Python, PowerShell), scheduled imports and backups (`docs/examples.md`), both also in Dutch; the
+  README has a documentation index.
+- **Setup in the web interface** on the first sign-in: own password, language, web address, HTTP / HTTPS
+  (self-signed or own certificate, paste or upload), update channel, start fresh or restore a backup.
+- **System & updates › Web address & HTTPS**: change the address or certificate later; the app restarts and opens on
+  the new address.
+
+### Changed
+- The installer asks nothing any more (no dialogs) and works the same on a bare Debian 13 server, VM or container.
+  It ends with only the web address, username and password. `--unattended` is still accepted but no longer needed.
 - **License**: the software is now licensed under the GNU Affero General Public License v3.0 or later
   (`AGPL-3.0-or-later`, see `LICENSE`). The Info dialog and the login page show the license and link to the source code
   of the running installation, as section 13 of the AGPL asks for network applications.

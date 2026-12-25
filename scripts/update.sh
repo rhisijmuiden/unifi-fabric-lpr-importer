@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Updates the application or switches between the production (main) and test branch.
 # Started as root by lpr-importer-update.service; the web app writes the request file.
+# The same unit applies web address / HTTPS changes: those come as config-request.json (scripts/configure.sh).
 set -uo pipefail
 
 #
@@ -44,6 +45,18 @@ if state == "running" and message == "Starting":
 json.dump(data, open(path, "w"))
 PY
 }
+
+if [[ -f "$STATE_DIR/config-request.json" ]]; then
+  # Root-owned copy, installed by install.sh or by a previous update; never the app-writable one.
+  if [[ -x "$LIBEXEC/configure.sh" ]]; then
+    exec "$LIBEXEC/configure.sh" --request
+  fi
+  install -d -o root -g root -m 0755 "$LOG_DIR"
+  echo "configure.sh is not installed in $LIBEXEC yet; run an update first" >>"$LOG_DIR/config.log"
+  python3 -c 'import json,sys,datetime;json.dump({"state":"failed","message":"Update the application once before changing the web address","updated_at":datetime.datetime.now(datetime.timezone.utc).isoformat()},open(sys.argv[1],"w"))' \
+    "$LOG_DIR/config-status.json"
+  exit 1
+fi
 
 exec >>"$LOG" 2>&1
 echo
