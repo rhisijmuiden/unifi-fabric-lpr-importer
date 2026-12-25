@@ -39,6 +39,9 @@
   admin) and shows the address, username and password on its console.
 - `scripts/proxmox-create-ct.sh`: on the Proxmox host, downloads the template, creates and starts the container and
   prints the sign-in.
+- **Documentation**: what you can use the application for (`docs/use-cases.md`) and copy-paste examples for CSV files,
+  the REST API (curl, Python, PowerShell), scheduled imports and backups (`docs/examples.md`), both also in Dutch; the
+  README has a documentation index.
 - **Setup in the web interface** on the first sign-in: own password, language, web address, HTTP / HTTPS
   (self-signed or own certificate, paste or upload), update channel, start fresh or restore a backup.
 - **System & updates › Web address & HTTPS**: change the address or certificate later; the app restarts and opens on

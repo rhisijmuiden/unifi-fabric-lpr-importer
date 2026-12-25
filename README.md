@@ -2,7 +2,7 @@
 
 Web application that registers company vehicles as UniFi Access users with linked license plates on every console in a UniFi Fabric, using the local UniFi Access API, so the gates open for them at every location.
 
-Vehicles arrive in two ways:
+Vehicles arrive in three ways:
 
 - **CSV import** from the admin panel, with validation, preview and dry-run.
 - **Scheduled imports**: a CSV file fetched on a schedule from a web address or an SCP/SFTP, FTPS or FTP server.
@@ -13,15 +13,37 @@ department + location, e.g. `Netwerktransport Wognum`). The vehicle list shows p
 present. An import adds and updates by default; a full sync also removes vehicles of the same departments that the
 source no longer lists. Every add and removal on a console is in the audit log with the user or API key.
 
-> Version 1.0. **Manual**: [docs/manual.md](docs/manual.md) ([Nederlands](docs/manual.nl.md)). API guide for
-> suppliers: [docs/api.md](docs/api.md) ([Nederlands](docs/api.nl.md)), OpenAPI file
-> [docs/openapi-v1.json](docs/openapi-v1.json). Changes: [CHANGELOG.md](CHANGELOG.md). Plan: [ROADMAP.md](ROADMAP.md).
+## What you can use it for
+
+- **A fleet that drives between several sites**: register a truck once and its plate opens the gate at every depot.
+- **The fleet system is the source of truth**: Lobster, an ERP or a planning tool pushes the list (REST API) or drops
+  an export (scheduled import); a full sync also removes sold or returned vehicles from every console.
+- **Migration and clean-up**: read the plates already on the consoles, adopt them and keep all consoles in step.
+- **Groups per department and location**, so UniFi Access can give each group its own doors and schedules.
+- **Temporary vehicles** such as rentals and sub-contractors, added and removed with one CSV or API call.
+
+More in [docs/use-cases.md](docs/use-cases.md), with copy-paste examples (CSV, curl, Python, PowerShell, scheduled
+imports, backups) in [docs/examples.md](docs/examples.md).
+
+## Documentation
+
+| Document | English | Nederlands |
+| --- | --- | --- |
+| What you can use it for | [use-cases.md](docs/use-cases.md) | [use-cases.nl.md](docs/use-cases.nl.md) |
+| Examples | [examples.md](docs/examples.md) | [examples.nl.md](docs/examples.nl.md) |
+| Manual (installation and every screen) | [manual.md](docs/manual.md) | [manual.nl.md](docs/manual.nl.md) |
+| REST API guide for suppliers | [api.md](docs/api.md) | [api.nl.md](docs/api.nl.md) |
+| OpenAPI specification | [openapi-v1.json](docs/openapi-v1.json) | |
+| Changes | [CHANGELOG.md](CHANGELOG.md) | |
+| Plan | [ROADMAP.md](ROADMAP.md) | |
+
+Current version: see [VERSION](VERSION) and the [releases](https://github.com/rhisijmuiden/unifi-fabric-lpr-importer/releases).
 
 ## Linking a console
 
 In UniFi Access on each console: **Settings › General › Advanced › API Token**, create a token with view and edit
 rights for users and user groups, then add the console under **Consoles** with its local IP address. This server
-must reach the console on port 12445 (HTTPS). Minimum version: UniFi Access 3.3.10 (license plates in the Access API).
+must reach the console on port 12445 (HTTPS). Minimum version: UniFi Access 3.3.10 (license plates in the Access API); 4.3.33 or newer is recommended.
 
 ## Installation (Debian 13 or Proxmox LXC)
 
@@ -156,7 +178,7 @@ installed from its own repository points to that repository automatically.
 
 ## Nederlands
 
-Webapplicatie die bedrijfswagens als UniFi Access-gebruikers met gekoppeld kenteken registreert op elke console, via de lokale UniFi Access API, zodat de slagbomen op alle locaties voor ze opengaan. Voertuigen komen binnen via CSV-import, geplande imports of de REST API (bijvoorbeeld vanuit Lobster). De volledige handleiding staat in [docs/manual.nl.md](docs/manual.nl.md); installeren gaat met de grafische installer hierboven.
+Webapplicatie die bedrijfswagens als UniFi Access-gebruikers met gekoppeld kenteken registreert op elke console, via de lokale UniFi Access API, zodat de slagbomen op alle locaties voor ze opengaan. Voertuigen komen binnen via CSV-import, geplande imports of de REST API (bijvoorbeeld vanuit Lobster). Waarvoor je het kunt gebruiken staat in [docs/use-cases.nl.md](docs/use-cases.nl.md), voorbeelden om over te nemen in [docs/examples.nl.md](docs/examples.nl.md) en de volledige handleiding in [docs/manual.nl.md](docs/manual.nl.md). Installeren gaat met de installer of de Proxmox-template hierboven; de installer vraagt niets en de rest stel je in via de setupwizard in de browser.
 
 ### Licentie
 
